@@ -5,6 +5,8 @@ import { saveMeal } from "@/app/(app)/meals/actions";
 import { newMealDefaults } from "@/components/meals/formValues";
 import { PhotoMeal } from "@/components/meals/PhotoMeal";
 import { getProfile } from "@/lib/db/profile";
+import { getAnalysesUsedToday } from "@/lib/db/usage";
+import { analysesLeft } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Photo" };
 
@@ -25,8 +27,16 @@ export default function PhotoEntryPage({ searchParams }: PageProps<"/log/photo">
 }
 
 async function NewPhotoMeal({ searchParams }: Pick<PageProps<"/log/photo">, "searchParams">) {
-  const [{ type }, { timezone }] = await Promise.all([searchParams, getProfile()]);
+  const [{ type }, { timezone }, used] = await Promise.all([
+    searchParams,
+    getProfile(),
+    getAnalysesUsedToday(),
+  ]);
   return (
-    <PhotoMeal action={saveMeal.bind(null, null)} defaults={newMealDefaults(type, timezone)} />
+    <PhotoMeal
+      action={saveMeal.bind(null, null)}
+      defaults={newMealDefaults(type, timezone)}
+      remaining={analysesLeft(used)}
+    />
   );
 }

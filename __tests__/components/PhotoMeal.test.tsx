@@ -17,14 +17,15 @@ const granola = {
   fat_g: 9,
   confidence: "high",
 };
-const analysis = (items: unknown[], notes = "") =>
-  new Response(JSON.stringify({ ok: true, analysis: { items, notes } }));
+const analysis = (items: unknown[], notes = "", remaining = 1) =>
+  new Response(JSON.stringify({ ok: true, analysis: { items, notes }, remaining }));
 
-function setup() {
+function setup(remaining = 2) {
   return render(
     <PhotoMeal
       action={vi.fn(async () => ({}))}
       defaults={{ mealType: "lunch", eatenAtLocal: "2026-10-27T12:00" }}
+      remaining={remaining}
     />,
   );
 }
@@ -181,5 +182,51 @@ describe("failures", () => {
       await screen.findByText("We couldn't open that photo. Try a JPEG or PNG."),
     ).toBeDefined();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("daily limit", () => {
+  const limitNotice = /used your 2 free photo analyses for today/;
+  const fileInput = (container: HTMLElement) => container.querySelector('input[type="file"]');
+
+  it("shows how many analyses are left", () => {
+    setup(2);
+    expect(screen.getByText("2 of 2 free analyses left today")).toBeDefined();
+  });
+
+  it("updates the count from the server's answer", async () => {
+    fetchMock.mockResolvedValue(analysis([granola], "", 1));
+    const { container } = setup(2);
+    choosePhoto(container);
+    expect(await screen.findByText("1 of 2 free analyses left today")).toBeDefined();
+  });
+
+  it("hides the camera once none are left, but keeps manual entry", () => {
+    const { container } = setup(0);
+    expect(screen.getByText(limitNotice)).toBeDefined();
+    expect(fileInput(container)).toBeNull();
+    expect(screen.getByRole("link", { name: /Enter it manually/ })).toBeDefined();
+  });
+
+  it("keeps the last result to log after using the last analysis", async () => {
+    fetchMock.mockResolvedValue(analysis([granola], "", 0));
+    const { container } = setup(1);
+    choosePhoto(container);
+    expect(await screen.findByRole("button", { name: "Log meal" })).toBeDefined();
+    expect(screen.getByText(limitNotice)).toBeDefined();
+    expect(fileInput(container)).toBeNull();
+  });
+
+  it("switches to the notice when the server says the limit is reached", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ ok: false, error: "limit", limitReached: true }), {
+        status: 429,
+      }),
+    );
+    const { container } = setup(1);
+    choosePhoto(container);
+    expect(await screen.findByText(limitNotice)).toBeDefined();
+    expect(fileInput(container)).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
   });
 });

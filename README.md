@@ -47,6 +47,7 @@ Phone browser                       Next.js on Vercel                     Extern
 - **Swappable vision provider.** `AI_PROVIDER` chooses the model behind that prompt and schema. Each adapter in `lib/ai/providers/` turns the same request into one API call:
   - `anthropic` (default): Claude via the official SDK, model from `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`). If Claude declines a request, the API's server-side fallback retries it on another model within the same call.
   - `gemini`: Google Gemini's Interactions API over plain `fetch` (no extra package), model from `GEMINI_MODEL` (default `gemini-3.5-flash-lite`, which has free-tier quota on new AI Studio projects). Requests are sent with `store: false` so Google doesn't keep the interaction. On AI Studio's free tier, Google may use the content you send to improve its products; a billing-enabled key opts out.
+- **Daily limit.** Free users get 2 photo analyses a day (meals and labels together, `lib/plans.ts`), counted in their own time zone. Before calling the AI, the route reserves one through a database function, `reserve_analysis`, which locks the user's profile row so simultaneous requests can't all slip past the check. A failed or empty analysis is given back, so only useful answers count. The `ai_analyses` table holds no photo data, and users can't read or write it directly, only through these functions, so they can't reset their own count. The photo screen shows how many are left, and once they're used up it points to manual entry.
 - **Photo privacy.** The browser scales the photo to at most 1024px and re-encodes it as JPEG before upload. `/api/analyze-meal` checks the session, reads the file into memory, sends it to the vision model as base64 and returns the estimate. Nothing writes the image to disk, the database or storage, and it is never logged. The confirm screen shows a local preview from a blob URL that is released when you leave. Only the items you confirm with "Log meal" are saved, each marked `source: ai` with its confidence.
 - **History.** `/history` loads the last 30 days of meals in one query (bounded by the user's day boundaries in UTC) and groups them by day in the profile's time zone (`lib/history.ts`), the same way Today does. Days with no meals still appear. Past days are compared with the _current_ goal, since goal changes aren't stored over time.
 - **Macro goals.** Protein, carbs and fat goals are optional and stored in grams on `profiles`, null meaning no goal. Protein is treated as a minimum, so going over stays green; carbs and fat are limits, so going over turns red, like calories. Settings shows how the three compare with the calorie goal (4 kcal/g for protein and carbs, 9 for fat) but doesn't require them to match, and suggests goals for the calorie goal at 30% protein, 45% carbs and 25% fat, which only fill in when you choose them. Past days are compared with the current goals.
@@ -189,5 +190,12 @@ Every push to `main` then deploys to production, and every pull request gets a p
 - [x] **Phase 6:** macro goals
 - [x] **Phase 7:** automated tests (Vitest), run in CI
 - [x] **Phase 8:** accuracy eval against generated labels and Nutrition5k
+
+**Freemium (US launch):** free plan with 2 AI photo analyses a day; Pro at $4.99/month or $2.99/month billed yearly, through Stripe.
+
+- [x] **Phase 9:** daily limit on photo analyses, counted per user in their time zone; failed and empty analyses don't count
+- [ ] **Phase 10:** plans (a subscriptions table only the server writes)
+- [ ] **Phase 11:** Stripe billing (checkout, webhook, customer portal, pricing page)
+- [ ] **Phase 12:** launch (paid hosting, domain, Terms of Service, account deletion)
 
 **Later:** USDA nutrition database lookup.

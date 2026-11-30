@@ -117,11 +117,20 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      analyses_used_today: { Args: never; Returns: number };
       create_meal: {
         Args: { p_eaten_at: string; p_items: Json; p_meal_type: string };
         Returns: string;
       };
       is_valid_timezone: { Args: { tz: string }; Returns: boolean };
+      release_analysis: {
+        Args: { p_analysis_id: string };
+        Returns: undefined;
+      };
+      reserve_analysis: {
+        Args: { p_daily_limit: number; p_mode: string };
+        Returns: { analysis_id: string | null; used: number }[];
+      };
       update_meal: {
         Args: {
           p_eaten_at: string;

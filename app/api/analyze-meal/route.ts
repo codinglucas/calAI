@@ -6,12 +6,16 @@ import {
   MAX_IMAGE_BYTES,
 } from "@/lib/ai/analyzeMeal";
 import { getCurrentUser } from "@/lib/auth";
+import { releaseAnalysis, reserveAnalysis } from "@/lib/db/usage";
+import { analysesLeft, DAILY_LIMIT_MESSAGE, FREE_DAILY_ANALYSES } from "@/lib/plans";
 
 // A vision call usually takes a few seconds; leave room for the retry.
 export const maxDuration = 60;
 
+/** `remaining` is how many analyses the user has left today after this one. */
 export type AnalyzeMealResponse =
-  { ok: true; analysis: MealAnalysis } | { ok: false; error: string };
+  | { ok: true; analysis: MealAnalysis; remaining: number }
+  | { ok: false; error: string; limitReached?: true };
 
 const json = (body: AnalyzeMealResponse, status = 200) => Response.json(body, { status });
 
@@ -23,9 +27,12 @@ const errorMessages = {
 
 /**
  * POST multipart/form-data with a `photo` file and an optional `mode` ("label"
- * to read a nutrition label, otherwise a meal). The photo is read into memory,
- * sent to Claude, and dropped when the request ends: it is never written to
- * disk, the database or storage, and never logged.
+ * to read a nutrition label, otherwise a meal). Each user gets
+ * FREE_DAILY_ANALYSES a day; failed and empty analyses don't count.
+ *
+ * The photo is read into memory, sent to the AI provider, and dropped when the
+ * request ends: it is never written to disk, the database or storage, and
+ * never logged.
  */
 export async function POST(request: Request) {
   // proxy.ts doesn't redirect /api/*, so the route checks the session itself.
@@ -46,16 +53,36 @@ export async function POST(request: Request) {
     return json({ ok: false, error: "That photo is too large. Try a smaller one." }, 413);
   }
 
-  const result = await analyzeMeal(
-    {
-      data: Buffer.from(await photo.arrayBuffer()),
-      mediaType: photo.type as AnalyzableImageType,
-    },
-    formData?.get("mode") === "label" ? "label" : "meal",
-  );
-
-  if (!result.ok) {
-    return json({ ok: false, error: errorMessages[result.reason] }, 502);
+  const mode = formData?.get("mode") === "label" ? "label" : "meal";
+  const dailyLimit = FREE_DAILY_ANALYSES;
+  let reservation;
+  try {
+    reservation = await reserveAnalysis(mode, dailyLimit);
+  } catch (error) {
+    console.error(error);
+    return json({ ok: false, error: errorMessages.unavailable }, 503);
   }
-  return json({ ok: true, analysis: result.analysis });
+  if (!reservation.ok) {
+    return json({ ok: false, error: DAILY_LIMIT_MESSAGE, limitReached: true }, 429);
+  }
+
+  // Only answers with food in them count; anything else gives the analysis back.
+  let counted = false;
+  try {
+    const result = await analyzeMeal(
+      {
+        data: Buffer.from(await photo.arrayBuffer()),
+        mediaType: photo.type as AnalyzableImageType,
+      },
+      mode,
+    );
+    if (!result.ok) {
+      return json({ ok: false, error: errorMessages[result.reason] }, 502);
+    }
+    counted = result.analysis.items.length > 0;
+    const used = counted ? reservation.used : reservation.used - 1;
+    return json({ ok: true, analysis: result.analysis, remaining: analysesLeft(used, dailyLimit) });
+  } finally {
+    if (!counted) await releaseAnalysis(reservation.id);
+  }
 }
