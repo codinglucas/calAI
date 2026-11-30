@@ -8,6 +8,30 @@ export type Database = {
   };
   public: {
     Tables: {
+      ai_analyses: {
+        Row: {
+          created_at: string;
+          day: string;
+          id: string;
+          mode: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          day: string;
+          id?: string;
+          mode: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          day?: string;
+          id?: string;
+          mode?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       meal_items: {
         Row: {
           carbs_g: number;
@@ -123,13 +147,13 @@ export type Database = {
         Returns: string;
       };
       is_valid_timezone: { Args: { tz: string }; Returns: boolean };
-      release_analysis: {
-        Args: { p_analysis_id: string };
-        Returns: undefined;
-      };
+      release_analysis: { Args: { p_analysis_id: string }; Returns: undefined };
       reserve_analysis: {
         Args: { p_daily_limit: number; p_mode: string };
-        Returns: { analysis_id: string | null; used: number }[];
+        Returns: {
+          analysis_id: string;
+          used: number;
+        }[];
       };
       update_meal: {
         Args: {
