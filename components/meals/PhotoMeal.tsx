@@ -162,11 +162,18 @@ export function PhotoMeal({ action, defaults, plan, remaining }: PhotoMealProps)
         (outOfAnalyses ? (
           <div className="border-border rounded-2xl border p-4 text-sm">
             <p>{dailyLimitMessage(plan)}</p>
-            {step.name === "pick" && (
-              <Link href="/log/manual" className="text-accent mt-2 inline-block font-medium">
-                Enter it manually →
-              </Link>
-            )}
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {plan === "free" && (
+                <Link href="/pricing" className="text-accent font-medium">
+                  Upgrade to Pro →
+                </Link>
+              )}
+              {step.name === "pick" && (
+                <Link href="/log/manual" className="text-accent font-medium">
+                  Enter it manually →
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
