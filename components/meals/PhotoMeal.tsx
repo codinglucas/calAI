@@ -10,6 +10,7 @@ import type { AnalysisMode, AnalyzedItem, MealAnalysis } from "@/lib/ai/analyzeM
 import { nextClientId } from "@/lib/clientId";
 import { resizeToJpeg } from "@/lib/image/resizeImage";
 import { scaleToGrams } from "@/lib/nutrition";
+import { DAILY_LIMIT_MESSAGE, FREE_DAILY_ANALYSES } from "@/lib/plans";
 import type { MealInput } from "@/lib/validation/meal";
 import { itemValuesFromAnalysis, type MealFormValues } from "./formValues";
 import { MealForm } from "./MealForm";
@@ -17,6 +18,8 @@ import { MealForm } from "./MealForm";
 type PhotoMealProps = {
   action: (prev: SaveMealState, input: MealInput) => Promise<SaveMealState>;
   defaults: Omit<MealFormValues, "items">;
+  /** Photo analyses the user has left today. */
+  remaining: number;
 };
 
 // Label print is small, so label photos keep more detail than meal photos.
@@ -34,8 +37,10 @@ type Step =
  * per serving rather than for what was eaten. The photo stays in the browser apart from the
  * one analysis request; only the confirmed items are saved, never the image.
  */
-export function PhotoMeal({ action, defaults }: PhotoMealProps) {
+export function PhotoMeal({ action, defaults, remaining }: PhotoMealProps) {
   const [mode, setMode] = useState<AnalysisMode>("meal");
+  const [left, setLeft] = useState(remaining);
+  const outOfAnalyses = left === 0;
   const [step, setStep] = useState<Step>({ name: "pick" });
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -88,6 +93,15 @@ export function PhotoMeal({ action, defaults }: PhotoMealProps) {
       return;
     }
 
+    if (!result.ok && result.limitReached) {
+      // Another tab or device used them up; the notice below explains.
+      setLeft(0);
+      setPreviewUrl(null);
+      setStep({ name: "pick" });
+      return;
+    }
+    if (result.ok) setLeft(result.remaining);
+
     if (!result.ok) {
       setStep({ name: "error", message: result.error });
     } else if (result.analysis.items.length === 0) {
@@ -119,7 +133,7 @@ export function PhotoMeal({ action, defaults }: PhotoMealProps) {
         />
       )}
 
-      {step.name === "pick" && (
+      {step.name === "pick" && !outOfAnalyses && (
         <p className="text-muted text-sm">
           {mode === "label"
             ? "Take a close, flat photo of the nutrition label and we'll read the numbers. "
@@ -143,9 +157,24 @@ export function PhotoMeal({ action, defaults }: PhotoMealProps) {
         </div>
       )}
 
-      {step.name !== "analyzing" && (
-        <PhotoPicker onChange={handleFile} hasPhoto={step.name !== "pick"} />
-      )}
+      {step.name !== "analyzing" &&
+        (outOfAnalyses ? (
+          <div className="border-border rounded-2xl border p-4 text-sm">
+            <p>{DAILY_LIMIT_MESSAGE}</p>
+            {step.name === "pick" && (
+              <Link href="/log/manual" className="text-accent mt-2 inline-block font-medium">
+                Enter it manually →
+              </Link>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <PhotoPicker onChange={handleFile} hasPhoto={step.name !== "pick"} />
+            <p className="text-muted text-center text-xs">
+              {left} of {FREE_DAILY_ANALYSES} free analyses left today
+            </p>
+          </div>
+        ))}
 
       {step.name === "amount" && (
         <LabelAmount

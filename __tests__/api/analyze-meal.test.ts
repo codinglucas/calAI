@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/analyze-meal/route";
 import { analyzeMeal } from "@/lib/ai/analyzeMeal";
 import { getCurrentUser } from "@/lib/auth";
+import { releaseAnalysis, reserveAnalysis } from "@/lib/db/usage";
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
+vi.mock("@/lib/db/usage", () => ({ reserveAnalysis: vi.fn(), releaseAnalysis: vi.fn() }));
 vi.mock("@/lib/ai/analyzeMeal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai/analyzeMeal")>()),
   analyzeMeal: vi.fn(),
@@ -14,6 +16,8 @@ vi.mock("@/lib/ai/providers/anthropic", () => ({ anthropicVision: vi.fn() }));
 
 const analyze = vi.mocked(analyzeMeal);
 const currentUser = vi.mocked(getCurrentUser);
+const reserve = vi.mocked(reserveAnalysis);
+const release = vi.mocked(releaseAnalysis);
 
 function post(fields: Record<string, string | File> = {}) {
   const body = new FormData();
@@ -29,7 +33,20 @@ beforeEach(() => {
   currentUser.mockReset();
   currentUser.mockResolvedValue({ id: "user-1", email: "a@example.com" });
   analyze.mockResolvedValue({ ok: true, analysis: { items: [], notes: "" } });
+  reserve.mockReset();
+  reserve.mockResolvedValue({ ok: true, id: "reservation-1", used: 1 });
+  release.mockReset();
 });
+
+const rice = {
+  name: "White rice",
+  grams: 150,
+  kcal: 195,
+  protein_g: 4,
+  carbs_g: 42,
+  fat_g: 0.4,
+  confidence: "high" as const,
+};
 
 describe("POST /api/analyze-meal", () => {
   it("rejects signed-out requests before any AI call", async () => {
@@ -37,6 +54,7 @@ describe("POST /api/analyze-meal", () => {
     const response = await post({ photo: photo() });
     expect(response.status).toBe(401);
     expect(analyze).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
   });
 
   it("needs a photo", async () => {
@@ -48,6 +66,7 @@ describe("POST /api/analyze-meal", () => {
   it("rejects other file types", async () => {
     expect((await post({ photo: photo("application/pdf") })).status).toBe(415);
     expect(analyze).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
   });
 
   it("rejects photos over 5 MB", async () => {
@@ -77,5 +96,54 @@ describe("POST /api/analyze-meal", () => {
       ok: false,
       error: "Photo analysis isn't available right now. Enter the meal manually or try later.",
     });
+  });
+});
+
+describe("daily limit", () => {
+  it("reserves an analysis against the free limit before calling the AI", async () => {
+    await post({ photo: photo(), mode: "label" });
+    expect(reserve).toHaveBeenCalledWith("label", 2);
+    expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(analyze.mock.invocationCallOrder[0]);
+  });
+
+  it("stops at the limit without calling the AI", async () => {
+    reserve.mockResolvedValue({ ok: false, used: 2 });
+    const response = await post({ photo: photo() });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ ok: false, limitReached: true });
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it("counts an analysis that found food and says how many are left", async () => {
+    analyze.mockResolvedValue({ ok: true, analysis: { items: [rice], notes: "" } });
+    const response = await post({ photo: photo() });
+    expect(await response.json()).toMatchObject({ ok: true, remaining: 1 });
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it("gives the analysis back when no food is found", async () => {
+    const response = await post({ photo: photo() });
+    expect(await response.json()).toMatchObject({ ok: true, remaining: 2 });
+    expect(release).toHaveBeenCalledWith("reservation-1");
+  });
+
+  it("gives the analysis back when the AI fails", async () => {
+    analyze.mockResolvedValue({ ok: false, reason: "invalid_output" });
+    expect((await post({ photo: photo() })).status).toBe(502);
+    expect(release).toHaveBeenCalledWith("reservation-1");
+  });
+
+  it("gives the analysis back when the AI call throws", async () => {
+    analyze.mockRejectedValue(new Error("boom"));
+    await expect(post({ photo: photo() })).rejects.toThrow("boom");
+    expect(release).toHaveBeenCalledWith("reservation-1");
+  });
+
+  it("fails closed when the count can't be checked", async () => {
+    reserve.mockRejectedValue(new Error("db down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await post({ photo: photo() });
+    expect(response.status).toBe(503);
+    expect(analyze).not.toHaveBeenCalled();
   });
 });
