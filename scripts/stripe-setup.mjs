@@ -40,15 +40,21 @@ if (!productId) {
     }
   }
 }
+// Stripe needs a tax code to work out sales tax (and Managed Payments
+// refuses checkout without one): consumer software as a service.
+const TAX_CODE = "txcd_10103000";
 if (!productId) {
   const created = await stripe.products.create({
     name: "calAI Pro",
     description: "Unlimited photo and nutrition label analyses.",
+    tax_code: TAX_CODE,
     metadata: { app: "calai" },
   });
   productId = created.id;
+} else {
+  await stripe.products.update(productId, { tax_code: TAX_CODE });
 }
-console.log(`Product: ${productId}`);
+console.log(`Product: ${productId} (tax code ${TAX_CODE})`);
 
 // Prices
 const priceIds = [];
