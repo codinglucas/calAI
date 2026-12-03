@@ -5,6 +5,7 @@ import { saveMeal } from "@/app/(app)/meals/actions";
 import { newMealDefaults } from "@/components/meals/formValues";
 import { PhotoMeal } from "@/components/meals/PhotoMeal";
 import { getProfile } from "@/lib/db/profile";
+import { getPlan } from "@/lib/db/subscription";
 import { getAnalysesUsedToday } from "@/lib/db/usage";
 import { analysesLeft } from "@/lib/plans";
 
@@ -27,16 +28,18 @@ export default function PhotoEntryPage({ searchParams }: PageProps<"/log/photo">
 }
 
 async function NewPhotoMeal({ searchParams }: Pick<PageProps<"/log/photo">, "searchParams">) {
-  const [{ type }, { timezone }, used] = await Promise.all([
+  const [{ type }, { timezone }, used, plan] = await Promise.all([
     searchParams,
     getProfile(),
     getAnalysesUsedToday(),
+    getPlan(),
   ]);
   return (
     <PhotoMeal
       action={saveMeal.bind(null, null)}
       defaults={newMealDefaults(type, timezone)}
-      remaining={analysesLeft(used)}
+      plan={plan}
+      remaining={analysesLeft(used, plan)}
     />
   );
 }

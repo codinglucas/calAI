@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/analyze-meal/route";
 import { analyzeMeal } from "@/lib/ai/analyzeMeal";
 import { getCurrentUser } from "@/lib/auth";
+import { getPlan } from "@/lib/db/subscription";
 import { releaseAnalysis, reserveAnalysis } from "@/lib/db/usage";
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/db/usage", () => ({ reserveAnalysis: vi.fn(), releaseAnalysis: vi.fn() }));
+vi.mock("@/lib/db/subscription", () => ({ getPlan: vi.fn() }));
 vi.mock("@/lib/ai/analyzeMeal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai/analyzeMeal")>()),
   analyzeMeal: vi.fn(),
@@ -18,6 +20,7 @@ const analyze = vi.mocked(analyzeMeal);
 const currentUser = vi.mocked(getCurrentUser);
 const reserve = vi.mocked(reserveAnalysis);
 const release = vi.mocked(releaseAnalysis);
+const plan = vi.mocked(getPlan);
 
 function post(fields: Record<string, string | File> = {}) {
   const body = new FormData();
@@ -36,6 +39,8 @@ beforeEach(() => {
   reserve.mockReset();
   reserve.mockResolvedValue({ ok: true, id: "reservation-1", used: 1 });
   release.mockReset();
+  plan.mockReset();
+  plan.mockResolvedValue("free");
 });
 
 const rice = {
@@ -104,6 +109,23 @@ describe("daily limit", () => {
     await post({ photo: photo(), mode: "label" });
     expect(reserve).toHaveBeenCalledWith("label", 2);
     expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(analyze.mock.invocationCallOrder[0]);
+  });
+
+  it("uses Pro's higher limit for Pro users", async () => {
+    plan.mockResolvedValue("pro");
+    reserve.mockResolvedValue({ ok: true, id: "reservation-1", used: 3 });
+    analyze.mockResolvedValue({ ok: true, analysis: { items: [rice], notes: "" } });
+    const response = await post({ photo: photo() });
+    expect(reserve).toHaveBeenCalledWith("meal", 50);
+    expect(await response.json()).toMatchObject({ ok: true, remaining: 47 });
+  });
+
+  it("fails closed when the plan can't be loaded", async () => {
+    plan.mockRejectedValue(new Error("db down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await post({ photo: photo() })).status).toBe(503);
+    expect(reserve).not.toHaveBeenCalled();
+    expect(analyze).not.toHaveBeenCalled();
   });
 
   it("stops at the limit without calling the AI", async () => {

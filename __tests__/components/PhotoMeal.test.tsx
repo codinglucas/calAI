@@ -20,11 +20,12 @@ const granola = {
 const analysis = (items: unknown[], notes = "", remaining = 1) =>
   new Response(JSON.stringify({ ok: true, analysis: { items, notes }, remaining }));
 
-function setup(remaining = 2) {
+function setup(remaining = 2, plan: "free" | "pro" = "free") {
   return render(
     <PhotoMeal
       action={vi.fn(async () => ({}))}
       defaults={{ mealType: "lunch", eatenAtLocal: "2026-10-27T12:00" }}
+      plan={plan}
       remaining={remaining}
     />,
   );
@@ -199,6 +200,16 @@ describe("daily limit", () => {
     const { container } = setup(2);
     choosePhoto(container);
     expect(await screen.findByText("1 of 2 free analyses left today")).toBeDefined();
+  });
+
+  it("shows no counter on Pro", () => {
+    setup(50, "pro");
+    expect(screen.queryByText(/analyses left today/)).toBeNull();
+  });
+
+  it("explains Pro's cap when it's reached", () => {
+    setup(0, "pro");
+    expect(screen.getByText(/limit of 50 photo analyses/)).toBeDefined();
   });
 
   it("hides the camera once none are left, but keeps manual entry", () => {
