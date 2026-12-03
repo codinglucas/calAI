@@ -15,9 +15,12 @@ describe("safeNextPath", () => {
 });
 
 describe("isPublicPath", () => {
-  it.each(["/login", "/signup", "/auth/callback", "/privacy"])("%s needs no session", (path) => {
-    expect(isPublicPath(path)).toBe(true);
-  });
+  it.each(["/login", "/signup", "/auth/callback", "/privacy", "/pricing"])(
+    "%s needs no session",
+    (path) => {
+      expect(isPublicPath(path)).toBe(true);
+    },
+  );
 
   it.each(["/", "/today", "/history", "/settings", "/log/photo"])("%s needs a session", (path) => {
     expect(isPublicPath(path)).toBe(false);

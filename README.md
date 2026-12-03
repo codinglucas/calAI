@@ -49,6 +49,7 @@ Phone browser                       Next.js on Vercel                     Extern
   - `gemini`: Google Gemini's Interactions API over plain `fetch` (no extra package), model from `GEMINI_MODEL` (default `gemini-3.5-flash-lite`, which has free-tier quota on new AI Studio projects). Requests are sent with `store: false` so Google doesn't keep the interaction. On AI Studio's free tier, Google may use the content you send to improve its products; a billing-enabled key opts out.
 - **Daily limit.** Free users get 2 photo analyses a day (meals and labels together, `lib/plans.ts`), counted in their own time zone. Before calling the AI, the route reserves one through a database function, `reserve_analysis`, which locks the user's profile row so simultaneous requests can't all slip past the check. A failed or empty analysis is given back, so only useful answers count. The `ai_analyses` table holds no photo data, and users can't read or write it directly, only through these functions, so they can't reset their own count. The photo screen shows how many are left, and once they're used up it points to manual entry.
 - **Plans.** A user is on Pro when they have a row in `subscriptions` with status `active`, `trialing` or `past_due` (`planFromSubscription` in `lib/plans.ts`); everyone else is on Free. Users can read their own row but not write it. Rows will come from the Stripe webhook, and complimentary Pro can be given from the Supabase SQL editor (see below). Pro gets 50 analyses a day, a cap only there to stop abuse.
+- **Billing.** Stripe hosts the card form (Checkout) and the cancel and change-plan screens (customer portal), so card details never touch the app. `/pricing` and the Settings "Upgrade" button call a server action that creates a Checkout session with the user's id in the subscription's metadata. Stripe then calls `/api/stripe/webhook`, which checks Stripe's signature, fetches the subscription's current state (events can arrive out of order) and upserts it into `subscriptions` with the Supabase secret key. That webhook is the only code that writes the table.
 - **Photo privacy.** The browser scales the photo to at most 1024px and re-encodes it as JPEG before upload. `/api/analyze-meal` checks the session, reads the file into memory, sends it to the vision model as base64 and returns the estimate. Nothing writes the image to disk, the database or storage, and it is never logged. The confirm screen shows a local preview from a blob URL that is released when you leave. Only the items you confirm with "Log meal" are saved, each marked `source: ai` with its confidence.
 - **History.** `/history` loads the last 30 days of meals in one query (bounded by the user's day boundaries in UTC) and groups them by day in the profile's time zone (`lib/history.ts`), the same way Today does. Days with no meals still appear. Past days are compared with the _current_ goal, since goal changes aren't stored over time.
 - **Macro goals.** Protein, carbs and fat goals are optional and stored in grams on `profiles`, null meaning no goal. Protein is treated as a minimum, so going over stays green; carbs and fat are limits, so going over turns red, like calories. Settings shows how the three compare with the calorie goal (4 kcal/g for protein and carbs, 9 for fat) but doesn't require them to match, and suggests goals for the calorie goal at 30% protein, 45% carbs and 25% fat, which only fill in when you choose them. Past days are compared with the current goals.
@@ -150,7 +151,28 @@ npm run dev
 
 Open http://localhost:3000. To try it on your phone, run `npm run dev:lan` and open `http://<your-computer's-IP>:3000` on the same Wi-Fi.
 
-### 7. Deploy to Vercel
+### 7. Billing with Stripe (optional)
+
+Without Stripe keys the app runs on the free plan; only upgrading fails.
+
+1. In [Stripe](https://dashboard.stripe.com), stay in **test mode** and copy the secret key (`sk_test_...`) into `.env.local` as `STRIPE_SECRET_KEY`. Also add `SUPABASE_SECRET_KEY` (Supabase → Project Settings → API Keys → secret key).
+2. Create the product, both prices and the customer portal settings:
+
+   ```bash
+   node --env-file=.env.local scripts/stripe-setup.mjs
+   ```
+
+3. Install the [Stripe CLI](https://docs.stripe.com/stripe-cli) (`brew install stripe/stripe-cli/stripe`) and forward webhooks to the dev server:
+
+   ```bash
+   stripe listen --api-key "$STRIPE_SECRET_KEY" --forward-to localhost:3000/api/stripe/webhook
+   ```
+
+   It prints a signing secret (`whsec_...`); put it in `.env.local` as `STRIPE_WEBHOOK_SECRET`. It stays the same between runs.
+
+4. Upgrade from `/pricing` with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
+
+### 8. Deploy to Vercel
 
 1. In [Vercel](https://vercel.com/new), import the GitHub repository. Vercel detects Next.js; keep the default build settings.
 2. Before the first deploy, add the environment variables from `.env.example` under **Environment Variables**:
@@ -207,7 +229,7 @@ Delete the row to put the account back on Free.
 
 - [x] **Phase 9:** daily limit on photo analyses, counted per user in their time zone; failed and empty analyses don't count
 - [x] **Phase 10:** plans (a subscriptions table only the server writes), Pro's higher limit, plan shown in Settings
-- [ ] **Phase 11:** Stripe billing (checkout, webhook, customer portal, pricing page)
+- [x] **Phase 11:** Stripe billing (checkout, webhook, customer portal, pricing page)
 - [ ] **Phase 12:** launch (paid hosting, domain, Terms of Service, account deletion)
 
 **Later:** USDA nutrition database lookup.

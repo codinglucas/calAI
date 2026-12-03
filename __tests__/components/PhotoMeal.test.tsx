@@ -207,9 +207,17 @@ describe("daily limit", () => {
     expect(screen.queryByText(/analyses left today/)).toBeNull();
   });
 
-  it("explains Pro's cap when it's reached", () => {
+  it("explains Pro's cap when it's reached, without an upgrade link", () => {
     setup(0, "pro");
     expect(screen.getByText(/limit of 50 photo analyses/)).toBeDefined();
+    expect(screen.queryByRole("link", { name: /Upgrade to Pro/ })).toBeNull();
+  });
+
+  it("offers Pro when a Free user runs out", () => {
+    setup(0);
+    expect(screen.getByRole("link", { name: /Upgrade to Pro/ }).getAttribute("href")).toBe(
+      "/pricing",
+    );
   });
 
   it("hides the camera once none are left, but keeps manual entry", () => {
