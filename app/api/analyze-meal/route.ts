@@ -6,8 +6,9 @@ import {
   MAX_IMAGE_BYTES,
 } from "@/lib/ai/analyzeMeal";
 import { getCurrentUser } from "@/lib/auth";
+import { getPlan } from "@/lib/db/subscription";
 import { releaseAnalysis, reserveAnalysis } from "@/lib/db/usage";
-import { analysesLeft, DAILY_LIMIT_MESSAGE, FREE_DAILY_ANALYSES } from "@/lib/plans";
+import { analysesLeft, DAILY_ANALYSES, dailyLimitMessage } from "@/lib/plans";
 
 // A vision call usually takes a few seconds; leave room for the retry.
 export const maxDuration = 60;
@@ -27,8 +28,8 @@ const errorMessages = {
 
 /**
  * POST multipart/form-data with a `photo` file and an optional `mode` ("label"
- * to read a nutrition label, otherwise a meal). Each user gets
- * FREE_DAILY_ANALYSES a day; failed and empty analyses don't count.
+ * to read a nutrition label, otherwise a meal). Each plan allows
+ * DAILY_ANALYSES a day; failed and empty analyses don't count.
  *
  * The photo is read into memory, sent to the AI provider, and dropped when the
  * request ends: it is never written to disk, the database or storage, and
@@ -54,16 +55,16 @@ export async function POST(request: Request) {
   }
 
   const mode = formData?.get("mode") === "label" ? "label" : "meal";
-  const dailyLimit = FREE_DAILY_ANALYSES;
-  let reservation;
+  let plan, reservation;
   try {
-    reservation = await reserveAnalysis(mode, dailyLimit);
+    plan = await getPlan();
+    reservation = await reserveAnalysis(mode, DAILY_ANALYSES[plan]);
   } catch (error) {
     console.error(error);
     return json({ ok: false, error: errorMessages.unavailable }, 503);
   }
   if (!reservation.ok) {
-    return json({ ok: false, error: DAILY_LIMIT_MESSAGE, limitReached: true }, 429);
+    return json({ ok: false, error: dailyLimitMessage(plan), limitReached: true }, 429);
   }
 
   // Only answers with food in them count; anything else gives the analysis back.
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
     }
     counted = result.analysis.items.length > 0;
     const used = counted ? reservation.used : reservation.used - 1;
-    return json({ ok: true, analysis: result.analysis, remaining: analysesLeft(used, dailyLimit) });
+    return json({ ok: true, analysis: result.analysis, remaining: analysesLeft(used, plan) });
   } finally {
     if (!counted) await releaseAnalysis(reservation.id);
   }

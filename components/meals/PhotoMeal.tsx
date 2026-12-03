@@ -10,7 +10,7 @@ import type { AnalysisMode, AnalyzedItem, MealAnalysis } from "@/lib/ai/analyzeM
 import { nextClientId } from "@/lib/clientId";
 import { resizeToJpeg } from "@/lib/image/resizeImage";
 import { scaleToGrams } from "@/lib/nutrition";
-import { DAILY_LIMIT_MESSAGE, FREE_DAILY_ANALYSES } from "@/lib/plans";
+import { DAILY_ANALYSES, dailyLimitMessage, type Plan } from "@/lib/plans";
 import type { MealInput } from "@/lib/validation/meal";
 import { itemValuesFromAnalysis, type MealFormValues } from "./formValues";
 import { MealForm } from "./MealForm";
@@ -18,6 +18,7 @@ import { MealForm } from "./MealForm";
 type PhotoMealProps = {
   action: (prev: SaveMealState, input: MealInput) => Promise<SaveMealState>;
   defaults: Omit<MealFormValues, "items">;
+  plan: Plan;
   /** Photo analyses the user has left today. */
   remaining: number;
 };
@@ -37,7 +38,7 @@ type Step =
  * per serving rather than for what was eaten. The photo stays in the browser apart from the
  * one analysis request; only the confirmed items are saved, never the image.
  */
-export function PhotoMeal({ action, defaults, remaining }: PhotoMealProps) {
+export function PhotoMeal({ action, defaults, plan, remaining }: PhotoMealProps) {
   const [mode, setMode] = useState<AnalysisMode>("meal");
   const [left, setLeft] = useState(remaining);
   const outOfAnalyses = left === 0;
@@ -160,7 +161,7 @@ export function PhotoMeal({ action, defaults, remaining }: PhotoMealProps) {
       {step.name !== "analyzing" &&
         (outOfAnalyses ? (
           <div className="border-border rounded-2xl border p-4 text-sm">
-            <p>{DAILY_LIMIT_MESSAGE}</p>
+            <p>{dailyLimitMessage(plan)}</p>
             {step.name === "pick" && (
               <Link href="/log/manual" className="text-accent mt-2 inline-block font-medium">
                 Enter it manually →
@@ -170,9 +171,11 @@ export function PhotoMeal({ action, defaults, remaining }: PhotoMealProps) {
         ) : (
           <div className="flex flex-col gap-2">
             <PhotoPicker onChange={handleFile} hasPhoto={step.name !== "pick"} />
-            <p className="text-muted text-center text-xs">
-              {left} of {FREE_DAILY_ANALYSES} free analyses left today
-            </p>
+            {plan === "free" && (
+              <p className="text-muted text-center text-xs">
+                {left} of {DAILY_ANALYSES.free} free analyses left today
+              </p>
+            )}
           </div>
         ))}
 

@@ -16,6 +16,7 @@ export type Database = {
           mode: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           day: string;
@@ -46,6 +47,7 @@ export type Database = {
           protein_g: number;
           source: string;
         };
+        ComputedFields: never;
         Insert: {
           carbs_g?: number;
           confidence?: string | null;
@@ -90,6 +92,7 @@ export type Database = {
           meal_type: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           eaten_at?: string;
@@ -116,6 +119,7 @@ export type Database = {
           protein_goal_g: number | null;
           timezone: string;
         };
+        ComputedFields: never;
         Insert: {
           carbs_goal_g?: number | null;
           created_at?: string;
@@ -136,12 +140,55 @@ export type Database = {
         };
         Relationships: [];
       };
+      subscriptions: {
+        Row: {
+          billing_interval: string | null;
+          cancel_at_period_end: boolean;
+          created_at: string;
+          current_period_end: string | null;
+          plan: string;
+          source: string;
+          status: string;
+          stripe_customer_id: string | null;
+          stripe_subscription_id: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          billing_interval?: string | null;
+          cancel_at_period_end?: boolean;
+          created_at?: string;
+          current_period_end?: string | null;
+          plan?: string;
+          source: string;
+          status: string;
+          stripe_customer_id?: string | null;
+          stripe_subscription_id?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          billing_interval?: string | null;
+          cancel_at_period_end?: boolean;
+          created_at?: string;
+          current_period_end?: string | null;
+          plan?: string;
+          source?: string;
+          status?: string;
+          stripe_customer_id?: string | null;
+          stripe_subscription_id?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      analyses_used_today: { Args: never; Returns: number };
+      analyses_used_today: { Args: Record<PropertyKey, never>; Returns: number };
       create_meal: {
         Args: { p_eaten_at: string; p_items: Json; p_meal_type: string };
         Returns: string;
