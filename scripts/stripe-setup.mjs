@@ -65,7 +65,9 @@ for (const spec of PRICES) {
     });
   }
   priceIds.push(price.id);
-  console.log(`Price ${spec.lookupKey}: ${price.id} ($${price.unit_amount / 100}/${spec.interval})`);
+  console.log(
+    `Price ${spec.lookupKey}: ${price.id} ($${price.unit_amount / 100}/${spec.interval})`,
+  );
 }
 
 // Customer portal: cancel at period end, switch monthly/yearly, update card,
